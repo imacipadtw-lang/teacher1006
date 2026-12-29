@@ -84,6 +84,38 @@ select:disabled{opacity:.5;cursor:not-allowed}
 .dayrow button[aria-pressed="true"]{background:var(--board);border-color:var(--board);color:#fff;font-weight:700}
 
 /* ── 目標課卡 ───────────────────────── */
+/* 選了老師就一次列出他一週的課（115.12.30）；點一節＝選那一天那一節 */
+.myweek{margin-top:16px;border-top:1px dashed var(--line);padding-top:14px}
+.myweek .mwh{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:0 0 8px}
+.myweek .mwh b{font-size:18px}
+.myweek .mwh span{color:var(--ink-2);font-size:15px}
+.mwg{width:100%;border-collapse:separate;border-spacing:4px;table-layout:fixed}
+.mwg th{font-size:15px;font-weight:700;color:var(--ink-2);text-align:center;padding:2px}
+.mwg thead th small{display:block;font-weight:400;font-size:13px;color:var(--ink-3)}
+.mwg thead th.today,.mwg thead th.today small{color:var(--busy)}
+.mwg th.pn{width:44px;font-size:17px;color:var(--ink)}
+.mwg td{padding:0;height:46px}
+.mwg td.lunch{height:6px}
+.mwg .mwc{all:unset;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;width:100%;height:100%;min-height:46px;padding:3px 6px;border-radius:9px;text-align:center;line-height:1.25;cursor:pointer;background:var(--free-bg);border:1.5px solid transparent}
+.mwg .mwc b{font-size:16px;font-weight:700;color:var(--ink);overflow-wrap:anywhere}
+.mwg .mwc i{font-style:normal;font-size:13.5px;color:var(--ink-2);overflow-wrap:anywhere}
+.mwg .mwc:hover{border-color:var(--free)}
+.mwg .mwc:focus-visible{outline:3px solid var(--focus);outline-offset:1px}
+.mwg .mwc.co{background:var(--note-bg)}
+.mwg .mwc[aria-pressed="true"]{background:var(--board);border-color:var(--board)}
+.mwg .mwc[aria-pressed="true"] b,.mwg .mwc[aria-pressed="true"] i{color:#fff}
+.mwg .mwe{display:flex;align-items:center;justify-content:center;height:100%;min-height:46px;border-radius:9px;border:1.5px dashed var(--line);color:var(--ink-3);font-size:13.5px}
+.mwg .dsel .mwe{border-color:var(--ink-3)}
+.myweek .mwn{color:var(--ink-3);font-size:14px;margin:6px 0 0}
+@media (max-width:760px){
+  .mwg{border-spacing:2px}
+  .mwg th.pn{width:26px;font-size:15px}
+  .mwg .mwc{padding:3px 2px}
+  .mwg .mwc b{font-size:14px}
+  .mwg .mwc i{font-size:12px}
+  .mwg .mwe{font-size:12px}
+}
+@media print{.myweek{display:none}}
 .target{margin-top:16px;border-top:1px dashed var(--line);padding-top:14px;display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
 .slotchip{background:var(--board);color:#fff;border-radius:11px;padding:10px 14px;text-align:center;flex:none;min-width:92px}
 .slotchip b{display:block;font-size:22px;font-weight:900;line-height:1.1}
@@ -537,17 +569,38 @@ function viewFind(){
           }).join('')}</select>
       </div>
     </div>
+    ${me ? myWeek(me) : ''}
     ${S.p ? targetCard(byPeriod[+S.p]) : ''}
   </section>`;
 
   if (!me) return console_ + introCard();
-  if (!S.p) return console_ + `<div class="empty">選好節次後，這裡會列出可以代課的老師、可以對調的課，以及三角調方案。</div>` + helpBlock();
+  if (!S.p) return console_ + `<div class="empty">點上面任何一節（或用「要調哪一節」選），這裡會列出可以代課的老師、可以對調的課，以及三角調方案。</div>` + helpBlock();
 
   const group = byPeriod[+S.p];
   const target = group[0];
   const affected = group.map(s => s.ci);
   return console_ + planSub(target, group, me) + planSwap(target, me, affected, group)
          + planCross(target, me, group) + planTri(target, me) + helpBlock();
+}
+
+/* 選了老師，一次列出他一週的課；點一節就等於選了「哪一天」＋「要調哪一節」 */
+function myWeek(me){
+  const today = weekdayOf(new Date());
+  const head = DAYS.map(d => `<th class="${d===today?'today':''}">週${WD[d-1]}<small>${d===today?'今天・':''}${dayLoad(me,d)} 節</small></th>`).join('');
+  const rows = PERIODS.map(p => `${p===5?`<tr><td class="lunch" colspan="6"></td></tr>`:''}<tr><th class="pn" scope="row">${p}</th>${DAYS.map(d => {
+      const list = busyAt(me,d,p);
+      const sel = S.d===d;
+      if (!list.length) return `<td class="${sel?'dsel':''}"><span class="mwe">空堂</span></td>`;
+      const c = list[0].cell, cis = list.map(x => x.ci);
+      const co = c.teachers.length > 1 || c.groups || cis.length > 1;
+      const on = sel && +S.p === p;
+      return `<td class="${sel?'dsel':''}"><button class="mwc${co?' co':''}" data-wk="${d}-${p}" aria-pressed="${on}" aria-label="週${WD[d-1]}第${p}節 ${h(gradeFull(cis))} ${h(showSubj(c.subject, cis))}，按了看怎麼代課或調課"><b>${h(showSubj(c.subject, cis))}</b><i>${h(gradeLabel(cis))}</i></button></td>`;
+    }).join('')}</tr>`).join('');
+  return `<div class="myweek">
+    <div class="mwh"><b>${h(me)} 一週的課</b><span>本週 ${weekLoad(me)} 節・點一節就幫你找代課、調課</span></div>
+    <table class="mwg"><thead><tr><th class="pn"></th>${head}</tr></thead><tbody>${rows}</tbody></table>
+    <p class="mwn">黃底＝協同、合班或分組課。</p>
+  </div>`;
 }
 
 function introCard(){
@@ -910,10 +963,13 @@ function lunchRow(){ return `<tr class="lunch"><th></th>${DAYS.map(()=>'<td></td
 
 /* ── 事件 ───────────────────────────── */
 document.addEventListener('click', async e => {
-  const b = e.target.closest('[data-tab],[data-day],[data-free],[data-tt],[data-ttday],[data-pp],[data-pdate],[data-go-patrol],[data-copy]');
+  const b = e.target.closest('[data-tab],[data-wk],[data-day],[data-free],[data-tt],[data-ttday],[data-pp],[data-pdate],[data-go-patrol],[data-copy]');
   if (!b) return;
   if (b.dataset.tab){ S.tab = b.dataset.tab; render(); document.getElementById('main').focus({preventScroll:true}); }
   else if (b.dataset.day){ S.d = +b.dataset.day; S.p = ''; render(); }
+  else if (b.dataset.wk){ const [d,p] = b.dataset.wk.split('-').map(Number);
+    S.d = d; S.p = String(p); render();
+    const t = document.querySelector('.target'); if (t) t.scrollIntoView({block:'nearest', behavior:'smooth'}); }
   else if (b.dataset.free){ const [d,p] = b.dataset.free.split('-').map(Number);
     S.freePick = (S.freePick && S.freePick.d===d && S.freePick.p===p) ? null : {d,p}; render(); }
   else if (b.dataset.tt){ S.ttMode = b.dataset.tt; S.ttWho = 0; render(); }
